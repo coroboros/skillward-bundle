@@ -1,0 +1,12 @@
+# OS
+*.DS_Store
+
+# Logs
+*.log
+
+# Build / signing artifacts produced by CI
+/sbom.cdx.json
+*.env
+
+# Intentionally vulnerable scanner test inputs — kept out of the supply-chain gate (osv-scanner honors .gitignore)
+test/fixtures/

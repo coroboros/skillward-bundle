@@ -1,0 +1,8 @@
+title = "skillward-bundle smoke rules"
+
+[[rules]]
+id = "smoke-aws-example-access-key"
+description = "Detects the inert AWS example key in the smoke fixture"
+regex = '''(AKIAIOSFODNN7EXAMPLE)''' # gitleaks:allow synthetic fixture pattern
+secretGroup = 1
+keywords = ["AKIA"]

@@ -1,0 +1,4 @@
+# Go stdlib in the pinned trivy 0.71.0 release binary (latest upstream, built with Go 1.26.3).
+# MIME-header decode DoS — unreachable in an offline scanner run with --network=none. The gate
+# re-arms at expiry; Renovate bumps the pin once upstream rebuilds on a patched Go.
+CVE-2026-42504 exp:2026-07-31

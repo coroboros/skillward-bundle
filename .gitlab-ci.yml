@@ -1,0 +1,101 @@
+include:
+  - project: 'coroboros/ci'
+    file: 'infrastructure/container-images/.gitlab-ci.yml'
+    ref: main
+
+variables:
+  IMAGE_PLATFORM: "linux/amd64,linux/arm64"
+  IMAGE_PUBLIC_REGISTRIES: "ghcr,docker"
+  RELEASE_VERSION_PIN_FILES: "README.md"
+
+# Runs after :sha publish; a failing smoke blocks promotion and mirrors.
+test-image:
+  extends:
+    - .base-docker-service
+  stage: post-publish
+  needs:
+    - job: build-image-name
+      artifacts: true
+    - job: publish-image
+      optional: true
+    - job: merge-image
+      optional: true
+  script:
+    # docker:dind is Alpine.
+    - apk add --no-cache bash jq
+    # dind shares only the build workspace with containers.
+    - TMPDIR="${CI_PROJECT_DIR}" bash test/smoke-test.sh "${IMAGE}"
+
+# Include Rust/Go/Python packages; the bundle has no committed lockfile.
+# Keep this vuln-only: baked rule corpora contain deliberate secret fixtures.
+security:trivy:
+  script:
+    - |-
+      if [ -z "${IMAGE}" ]; then
+        echo "trivy: no built image — nothing to scan"
+        exit 0
+      fi
+      echo "Scanning | ${IMAGE}"
+      trivy image --scanners vuln --pkg-types os,library --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "${IMAGE}"
+
+# Auto-tag merged Renovate dependency bumps; manual merges are tagged by hand.
+auto-tag:
+  extends:
+    - .release-base
+  stage: post-deploy
+  needs:
+    - job: security:trivy
+    - job: test-image
+    - job: pin-image
+    - job: sign-image
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TITLE =~ /^[a-z]+\(deps\)/'
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - |
+      bash <<'AUTOTAG'
+      set -euo pipefail
+      git fetch --tags --quiet
+      last="$(git tag --list --sort=-v:refname | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)"
+      if [ -z "${last}" ]; then
+        echo "auto-tag: no release tag yet — the first release is cut manually; skipping"
+        exit 0
+      fi
+      major=0; minor=0; patch=0
+      while IFS= read -r subject; do
+        [ -z "${subject}" ] && continue
+        case "${subject}" in "chore: release "*) continue ;; esac
+        if printf '%s' "${subject}" | grep -qE '^[a-z]+(\([^)]+\))?!:'; then
+          major=1
+        elif printf '%s' "${subject}" | grep -qE '^feat(\([^)]+\))?:'; then
+          minor=1
+        elif printf '%s' "${subject}" | grep -qE '^(fix|perf|refactor|chore|ci|build)(\([^)]+\))?:'; then
+          patch=1
+        fi
+      done < <(git log "${last}..HEAD" --no-merges --pretty=tformat:'%s')
+      if git log "${last}..HEAD" --no-merges --pretty=tformat:'%b' | grep -q 'BREAKING CHANGE'; then
+        major=1
+      fi
+      IFS='.' read -r cur_major cur_minor cur_patch <<< "${last}"
+      if [ "${major}" -eq 1 ]; then
+        next="$((cur_major + 1)).0.0"
+      elif [ "${minor}" -eq 1 ]; then
+        next="${cur_major}.$((cur_minor + 1)).0"
+      elif [ "${patch}" -eq 1 ]; then
+        next="${cur_major}.${cur_minor}.$((cur_patch + 1))"
+      else
+        echo "auto-tag: no releasable commit since ${last} — nothing to tag"
+        exit 0
+      fi
+      if git rev-parse "${next}" >/dev/null 2>&1; then
+        echo "auto-tag: ${next} already exists — skipping"
+        exit 0
+      fi
+      echo "auto-tag: ${last} -> ${next}"
+      git config user.name "${RELEASE_USER_NAME}"
+      git config user.email "${RELEASE_USER_EMAIL}"
+      git remote set-url origin "https://oauth2:${CI_RELEASE_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+      git tag -a "${next}" -m "${next}"
+      git push origin "${next}"
+      AUTOTAG

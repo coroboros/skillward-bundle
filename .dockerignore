@@ -1,0 +1,13 @@
+.git/
+.gitlab-ci.yml
+.gitignore
+.dockerignore
+.editorconfig
+README.md
+LICENSE.md
+SECURITY.md
+CODEOWNERS
+renovate.json
+.tva
+test/
+assets/

@@ -1,0 +1,10 @@
+# Detection fixture: pull_request_target with an unpinned checkout and an
+# untrusted-input sink — a classic unsafe GitHub Action pattern.
+name: build
+on: pull_request_target
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+      - run: echo "${{ github.event.pull_request.title }}" | bash

@@ -1,0 +1,6 @@
+rules:
+  - id: smoke-eval-downloaded-payload
+    message: The smoke fixture evals downloaded payload.
+    severity: ERROR
+    languages: [generic]
+    pattern: eval "${DOWNLOADED_PAYLOAD}"

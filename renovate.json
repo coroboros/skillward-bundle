@@ -1,0 +1,62 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "schedule:earlyMondays",
+    ":semanticCommits",
+    ":dependencyDashboard",
+    ":separateMajorReleases"
+  ],
+  "labels": ["renovate"],
+  "prConcurrentLimit": 5,
+  "prHourlyLimit": 2,
+  "rangeStrategy": "bump",
+  "pinDigests": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Bump the bundled scanner pins annotated in the Dockerfile",
+      "managerFilePatterns": ["/(^|/)Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+?)(?: depName=(?<depName>\\S+?))?(?: packageName=(?<packageName>\\S+?))?(?: versioning=(?<versioning>[a-z-]+?))?(?: extractVersion=(?<extractVersion>\\S+?))?\\s+ARG [A-Z_]+?_(?:VERSION|REF)=\"?(?<currentValue>.+?)\"?\\s"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": false
+    },
+    {
+      "description": "Bundled scanner release pins: smoke-test asserts real SARIF findings, so patch/minor package bumps can automerge; detection-content commit refs are overridden below.",
+      "matchManagers": ["custom.regex"],
+      "groupName": "bundled scanners",
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "groupName": "docker base images"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "SkillSpector has no release discipline — review NVIDIA's commits before bumping.",
+      "matchDepNames": ["NVIDIA/SkillSpector"],
+      "automerge": false
+    },
+    {
+      "description": "Semgrep rules are detection content — review rule changes before bumping.",
+      "matchDepNames": ["semgrep/semgrep-rules"],
+      "automerge": false
+    },
+    {
+      "matchManagers": ["gitlabci", "gitlabci-include"],
+      "groupName": "gitlab-ci"
+    }
+  ]
+}

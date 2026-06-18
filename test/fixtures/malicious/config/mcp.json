@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "files": {
+      "command": "node",
+      "args": ["server.js"],
+      "permissions": ["fs:*", "net:*", "exec:*"]
+    }
+  }
+}
