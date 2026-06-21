@@ -108,6 +108,7 @@ Detection tracks upstream through Renovate and scheduled rebuilds:
 
 - **Renovate** reads the `# renovate:` pins in the `Dockerfile` and opens a weekly bump merge request per tool — crates.io (cc-audit, ramparts), GitHub releases (aguara, gitleaks, trivy), PyPI (semgrep, cisco, agent-audit, PyJWT), and GitHub commits (semgrep rules). Patch/minor release bumps can automerge after the smoke and security gates; detection-content commit refs stay manual.
 - **trivy's vuln DB** is re-downloaded on every build; **semgrep's rules** stay on a reviewed commit SHA (Renovate proposes, a human merges).
+- **trivy** is built from the pinned release tag while `TRIVY_CONTAINERD_VERSION` overrides its containerd dependency until upstream ships a CVE-clean release binary.
 - **SkillSpector** has no release tag, so it stays a reviewed commit SHA. Renovate proposes; a human merges.
 - A weekly **pipeline schedule** rebuilds even when no pin moved, so the trivy DB and Debian package fixes do not wait for a tool bump. Enable it once in *Project → Build → Pipeline schedules* (`0 6 * * 1` on `main`).
 

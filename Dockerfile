@@ -12,7 +12,10 @@ ARG AGUARA_VERSION=0.22.1
 # renovate: datasource=github-releases depName=gitleaks/gitleaks extractVersion=^v(?<version>.+)$
 ARG GITLEAKS_VERSION=8.30.1
 # renovate: datasource=github-releases depName=aquasecurity/trivy extractVersion=^v(?<version>.+)$
-ARG TRIVY_VERSION=0.71.0
+ARG TRIVY_VERSION=0.71.2
+# Upstream Trivy still pins vulnerable containerd/v2; drop after Aqua bumps it.
+# renovate: datasource=go depName=github.com/containerd/containerd/v2
+ARG TRIVY_CONTAINERD_VERSION=2.3.2
 # renovate: datasource=pypi depName=semgrep
 ARG SEMGREP_VERSION=1.165.0
 # renovate: datasource=pypi depName=cisco-ai-skill-scanner
@@ -43,25 +46,19 @@ ENV GOBIN=/out/bin
 RUN go install "github.com/garagon/aguara/cmd/aguara@v${AGUARA_VERSION}" \
  && go install "github.com/zricethezav/gitleaks/v8@v${GITLEAKS_VERSION}"
 
-# ── trivy: pinned release binary + checksum (more reproducible than a source build) ──
-FROM debian:bookworm-slim@sha256:96e378d7e6531ac9a15ad505478fcc2e69f371b10f5cdf87857c4b8188404716 AS trivy-builder
+# ── trivy: pinned source release with a patched containerd dependency ──────────
+FROM golang:1.26-bookworm@sha256:5f68ec6805843bd3981a951ffada82a26a0bd2631045c8f7dba483fa868f5ec5 AS trivy-builder
 ARG TRIVY_VERSION
-# pipefail so the checksum verification below fails the build, not just the pipe tail.
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-# hadolint ignore=DL3008
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl tar \
- && rm -rf /var/lib/apt/lists/*
-WORKDIR /dl
-# Verify the tarball against published checksums before extracting (no `curl | sh`).
-RUN arch="$(dpkg --print-architecture)" \
- && case "${arch}" in amd64) tarch=Linux-64bit ;; arm64) tarch=Linux-ARM64 ;; *) echo "unsupported arch ${arch}" >&2; exit 1 ;; esac \
- && file="trivy_${TRIVY_VERSION}_${tarch}.tar.gz" \
- && base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}" \
- && curl -fsSL -o "${file}" "${base}/${file}" \
- && curl -fsSL -o checksums.txt "${base}/trivy_${TRIVY_VERSION}_checksums.txt" \
- && grep "${file}" checksums.txt | sha256sum -c - \
- && tar -xzf "${file}" trivy \
- && install -D -m 0755 trivy /out/trivy
+ARG TRIVY_CONTAINERD_VERSION
+ENV CGO_ENABLED=0 \
+    GOEXPERIMENT=jsonv2
+WORKDIR /src/trivy
+RUN git clone --depth 1 --branch "v${TRIVY_VERSION}" https://github.com/aquasecurity/trivy . \
+ && go mod edit -require "github.com/containerd/containerd/v2@v${TRIVY_CONTAINERD_VERSION}" \
+ && go mod tidy \
+ && go build -trimpath -ldflags "-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=${TRIVY_VERSION}" -o /out/trivy ./cmd/trivy \
+ && /out/trivy --version \
+ && go version -m /out/trivy | grep "github.com/containerd/containerd/v2.*v${TRIVY_CONTAINERD_VERSION}"
 
 # ── rule + DB vendoring: trivy DB, semgrep rules (network on at build) ──────────
 FROM debian:bookworm-slim@sha256:96e378d7e6531ac9a15ad505478fcc2e69f371b10f5cdf87857c4b8188404716 AS data-builder
