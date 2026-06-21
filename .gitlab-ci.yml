@@ -5,6 +5,7 @@ include:
 
 variables:
   IMAGE_PLATFORM: "linux/amd64,linux/arm64"
+  IMAGE_CACHE_REPO: ""
   IMAGE_PUBLIC_REGISTRIES: "ghcr,docker"
   RELEASE_VERSION_PIN_FILES: "README.md"
 
